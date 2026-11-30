@@ -1,4 +1,3 @@
-
 import os
 import requests
 import gradio as gr
@@ -17,6 +16,7 @@ from datetime import datetime
 
 MEDUSA_URL = os.getenv("MEDUSA_URL", "").strip()
 MEDUSA_TOKEN = os.getenv("MEDUSA_TOKEN", "").strip()
+SUPERVISOR_PASSWORD = os.getenv("SUPERVISOR_PASSWORD", "").strip()
 
 # ------------------------------------------------------------
 # 2. LISTA DE INSPECCIÓN
@@ -336,7 +336,23 @@ def procesar_inspeccion(
 # 5. FUNCIONES DEL PANEL DEL SUPERVISOR
 # ------------------------------------------------------------
 
-def actualizar_panel():
+def actualizar_panel(contrasena):
+    # La consulta de registros queda bloqueada si no existe una clave
+    # configurada en Render o si la contraseña ingresada es incorrecta.
+    if not SUPERVISOR_PASSWORD:
+        return (
+            "### ⚠️ Panel no configurado",
+            [],
+            "El administrador debe configurar SUPERVISOR_PASSWORD en Render."
+        )
+
+    if not contrasena or contrasena != SUPERVISOR_PASSWORD:
+        return (
+            "### 🔒 Acceso denegado",
+            [],
+            "Contraseña incorrecta. No se consultaron ni mostraron registros."
+        )
+
     try:
         registros = consultar_google_sheets()
 
@@ -666,15 +682,27 @@ with gr.Blocks(
                 Consulte los registros almacenados en Google Sheets.
                 """)
                 
+                gr.Markdown(
+                    "🔐 **Acceso exclusivo para supervisión.** "
+                    "Ingrese la contraseña autorizada para consultar "
+                    "los registros de inspección."
+                )
+
+                supervisor_password = gr.Textbox(
+                    label="Contraseña del supervisor",
+                    placeholder="Ingrese la contraseña",
+                    type="password"
+                )
+
                 boton_actualizar = gr.Button(
-                    "ACTUALIZAR REGISTROS",
+                    "VERIFICAR ACCESO Y ACTUALIZAR REGISTROS",
                     variant="primary",
                     elem_classes=["primary-button"]
                 )
 
                 resumen_panel = gr.Markdown(
-                    "Presione ACTUALIZAR REGISTROS para consultar "
-                    "las inspecciones."
+                    "El historial permanecerá oculto hasta validar "
+                    "la contraseña del supervisor."
                 )
 
                 tabla_panel = gr.Dataframe(
@@ -691,7 +719,7 @@ with gr.Blocks(
 
                 boton_actualizar.click(
                     fn=actualizar_panel,
-                    inputs=[],
+                    inputs=[supervisor_password],
                     outputs=[
                         resumen_panel,
                         tabla_panel,
